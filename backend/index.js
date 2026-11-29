@@ -6,6 +6,9 @@ import { GoogleGenAI } from "@google/genai";
 import { classifyAQI } from "./aqi.js";
 
 dotenv.config();
+if (!process.env.GEMINI_API_KEY) {
+  dotenv.config({ path: new URL("../.env", import.meta.url) });
+}
 
 const app = express();
 const PORT = process.env.PORT || 8787;

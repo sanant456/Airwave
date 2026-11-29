@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "dev": "node --watch index.js",
+    "start": "node index.js"
+  },
   "dependencies": {
     "@google/genai": "^3.6.1",
     "cors": "^2.8.6",
