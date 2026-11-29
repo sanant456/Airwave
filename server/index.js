@@ -1,3 +1,4 @@
+
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -9,9 +10,11 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 8787;
 
+// Middleware
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
 
+// Health check
 app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
@@ -20,15 +23,21 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// Location search
 app.get("/api/geocode", async (req, res) => {
   try {
     const city = String(req.query.q || "").trim();
 
     if (city.length < 2 || city.length > 100) {
-      return res.status(400).json({ error: "Enter a valid city name." });
+      return res.status(400).json({
+        error: "Enter a valid city name."
+      });
     }
 
-    const url = new URL("https://geocoding-api.open-meteo.com/v1/search");
+    const url = new URL(
+      "https://geocoding-api.open-meteo.com/v1/search"
+    );
+
     url.search = new URLSearchParams({
       name: city,
       count: "5",
@@ -36,9 +45,13 @@ app.get("/api/geocode", async (req, res) => {
       format: "json"
     });
 
-    const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(10000)
+    });
 
-    if (!response.ok) throw new Error("Geocoding provider unavailable");
+    if (!response.ok) {
+      throw new Error("Geocoding provider unavailable");
+    }
 
     const data = await response.json();
 
@@ -51,20 +64,31 @@ app.get("/api/geocode", async (req, res) => {
         longitude: place.longitude
       }))
     });
+
   } catch (error) {
-    res.status(502).json({ error: "Unable to find this location." });
+    console.error("Geocoding error:", error.message);
+
+    res.status(502).json({
+      error: "Unable to find this location."
+    });
   }
 });
 
+// Air quality data
 app.get("/api/aqi", async (req, res) => {
   try {
     let latitude = Number(req.query.lat);
     let longitude = Number(req.query.lon);
+
     let location = req.query.city || "Selected location";
     let country = "";
 
+    // Resolve city coordinates
     if (req.query.city) {
-      const geoURL = new URL("https://geocoding-api.open-meteo.com/v1/search");
+      const geoURL = new URL(
+        "https://geocoding-api.open-meteo.com/v1/search"
+      );
+
       geoURL.search = new URLSearchParams({
         name: String(req.query.city),
         count: "1",
@@ -76,13 +100,17 @@ app.get("/api/aqi", async (req, res) => {
         signal: AbortSignal.timeout(10000)
       });
 
-      if (!geoResponse.ok) throw new Error("Geocoding unavailable");
+      if (!geoResponse.ok) {
+        throw new Error("Geocoding unavailable");
+      }
 
       const geoData = await geoResponse.json();
       const place = geoData.results?.[0];
 
       if (!place) {
-        return res.status(404).json({ error: "Location not found." });
+        return res.status(404).json({
+          error: "Location not found."
+        });
       }
 
       latitude = place.latitude;
@@ -91,6 +119,7 @@ app.get("/api/aqi", async (req, res) => {
       country = place.country || "";
     }
 
+    // Validate coordinates
     if (
       !Number.isFinite(latitude) ||
       !Number.isFinite(longitude) ||
@@ -102,6 +131,7 @@ app.get("/api/aqi", async (req, res) => {
       });
     }
 
+    // Open-Meteo AQI API
     const aqiURL = new URL(
       "https://air-quality-api.open-meteo.com/v1/air-quality"
     );
@@ -126,7 +156,9 @@ app.get("/api/aqi", async (req, res) => {
       signal: AbortSignal.timeout(15000)
     });
 
-    if (!response.ok) throw new Error("AQI provider unavailable");
+    if (!response.ok) {
+      throw new Error("AQI provider unavailable");
+    }
 
     const data = await response.json();
     const current = data.current || {};
@@ -143,7 +175,9 @@ app.get("/api/aqi", async (req, res) => {
       longitude: data.longitude,
       aqi,
       ...classifyAQI(aqi),
+
       europeanAQI: current.european_aqi ?? null,
+
       pollutants: {
         pm25: current.pm2_5 ?? null,
         pm10: current.pm10 ?? null,
@@ -152,25 +186,31 @@ app.get("/api/aqi", async (req, res) => {
         so2: current.sulphur_dioxide ?? null,
         ozone: current.ozone ?? null
       },
+
       timestamp: current.time || null,
       fetchedAt: new Date().toISOString(),
       indexType: "US AQI",
       source: "Open-Meteo Air Quality API",
       methodology: "CAMS atmospheric model estimate",
-      disclaimer: "This is not an official CPCB monitoring-station reading."
+
+      disclaimer:
+        "This is not an official CPCB monitoring-station reading."
     });
+
   } catch (error) {
     console.error("AQI error:", error.message);
+
     res.status(502).json({
       error: "Unable to retrieve air-quality data. Please retry."
     });
   }
 });
 
+// Gemini AI chat
 app.post("/api/chat", async (req, res) => {
   try {
-    const message = String(req.body.message || "").trim();
-    const air = req.body.airQuality || null;
+    const message = String(req.body?.message || "").trim();
+    const air = req.body?.airQuality || null;
 
     if (!message || message.length > 1500) {
       return res.status(400).json({
@@ -180,7 +220,7 @@ app.post("/api/chat", async (req, res) => {
 
     if (!process.env.GEMINI_API_KEY) {
       return res.status(503).json({
-        error: "Gemini is not configured. Add GEMINI_API_KEY to .env."
+        error: "Gemini API key is not configured."
       });
     }
 
@@ -202,14 +242,14 @@ User question:
 ${message}
 
 Instructions:
-- Use the provided measurements when available.
+- Use provided measurements when available.
 - Never invent AQI values or pollutant readings.
-- Explain the difference between model estimates and official measurements.
+- Explain model estimates versus official measurements.
 - Give practical indoor, outdoor and sustainable-lifestyle suggestions.
-- Be especially careful when discussing children, older adults and people with respiratory conditions.
+- Be careful when discussing children, older adults and respiratory conditions.
 - Do not diagnose illnesses or replace medical professionals.
-- If data is unavailable, clearly say so.
-- Keep your response useful, clear and structured.
+- Clearly state when data is unavailable.
+- Keep responses useful, clear and structured.
 `;
 
     const result = await ai.models.generateContent({
@@ -221,14 +261,24 @@ Instructions:
       reply: result.text || "I could not generate a response.",
       poweredBy: "Gemini"
     });
+
   } catch (error) {
     console.error("Gemini error:", error.message);
+
     res.status(502).json({
       error: "AI assistant is temporarily unavailable."
     });
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`AirAware AI backend running at http://localhost:${PORT}`);
-});
+// Local development only
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(
+      `AirAware AI backend running at http://localhost:${PORT}`
+    );
+  });
+}
+
+// Export Express application for Vercel
+export default app;
