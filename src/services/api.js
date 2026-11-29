@@ -1,7 +1,11 @@
-const API_BASE = "/api";
+
+const API_BASE = (
+  import.meta.env.VITE_API_BASE_URL || "/api"
+).replace(/\/$/, "");
 
 async function parseJsonResponse(response) {
   let data = null;
+
   try {
     data = await response.json();
   } catch {
@@ -11,6 +15,7 @@ async function parseJsonResponse(response) {
   if (!response.ok) {
     const message =
       data?.error || `Request failed with status ${response.status}`;
+
     throw new Error(message);
   }
 
@@ -23,36 +28,59 @@ export async function checkHealth(signal) {
 }
 
 export async function searchLocations(query, signal) {
-  const params = new URLSearchParams({ q: query.trim() });
-  const response = await fetch(`${API_BASE}/geocode?${params.toString()}`, {
-    signal
+  const params = new URLSearchParams({
+    q: query.trim()
   });
+
+  const response = await fetch(
+    `${API_BASE}/geocode?${params.toString()}`,
+    { signal }
+  );
+
   return parseJsonResponse(response);
 }
 
 export async function fetchAqiByCity(city, signal) {
-  const params = new URLSearchParams({ city: city.trim() });
-  const response = await fetch(`${API_BASE}/aqi?${params.toString()}`, {
-    signal
+  const params = new URLSearchParams({
+    city: city.trim()
   });
+
+  const response = await fetch(
+    `${API_BASE}/aqi?${params.toString()}`,
+    { signal }
+  );
+
   return parseJsonResponse(response);
 }
 
-export async function fetchAqiByCoords(latitude, longitude, label, signal) {
+export async function fetchAqiByCoords(
+  latitude,
+  longitude,
+  label,
+  signal
+) {
   const params = new URLSearchParams({
     lat: String(latitude),
     lon: String(longitude)
   });
+
   if (label) {
     params.set("city", label);
   }
-  const response = await fetch(`${API_BASE}/aqi?${params.toString()}`, {
-    signal
-  });
+
+  const response = await fetch(
+    `${API_BASE}/aqi?${params.toString()}`,
+    { signal }
+  );
+
   return parseJsonResponse(response);
 }
 
-export async function sendChatMessage(message, airQuality, signal) {
+export async function sendChatMessage(
+  message,
+  airQuality,
+  signal
+) {
   const response = await fetch(`${API_BASE}/chat`, {
     method: "POST",
     headers: {
@@ -64,5 +92,6 @@ export async function sendChatMessage(message, airQuality, signal) {
     }),
     signal
   });
+
   return parseJsonResponse(response);
 }
